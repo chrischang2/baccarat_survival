@@ -15,6 +15,8 @@ function updateBalanceDisplay(val) {
   document.getElementById('balance-display').textContent = '$' + val.toFixed(2);
   const bjBal = document.getElementById('bj-balance-display');
   if (bjBal) bjBal.textContent = '$' + val.toFixed(2);
+  const rlBal = document.getElementById('rl-balance-display');
+  if (rlBal) rlBal.textContent = '$' + val.toFixed(2);
 }
 
 function updateTopBar() {
@@ -191,7 +193,7 @@ function clearCards() {
   document.getElementById('result-payout').textContent = '';
   document.getElementById('result-payout').classList.remove('visible', 'win', 'lose', 'push');
   // Clear bet zone highlights
-  document.querySelectorAll('.bet-zone').forEach(z => {
+  document.querySelectorAll('#screen-game .bet-zone').forEach(z => {
     z.classList.remove('win-highlight', 'lose-highlight');
   });
 }
@@ -217,6 +219,8 @@ function getMinimumBet() {
   }
   // Blackjack table min is $5
   minBet = Math.min(minBet, BJ_LIMITS.min);
+  // Roulette table min is $1
+  minBet = Math.min(minBet, RL_LIMITS.min);
   return minBet;
 }
 
@@ -242,6 +246,17 @@ function updateGoalDisplay() {
       bjGoalEl.classList.add('goal-reached');
     } else {
       bjGoalEl.classList.remove('goal-reached');
+    }
+  }
+  // Roulette goal display
+  const rlGoalEl = document.getElementById('rl-goal-display');
+  const rlAmtEl = document.getElementById('rl-goal-amount');
+  if (rlGoalEl && rlAmtEl) {
+    rlAmtEl.textContent = '$' + GOAL_AMOUNT.toLocaleString();
+    if (G.balance >= GOAL_AMOUNT) {
+      rlGoalEl.classList.add('goal-reached');
+    } else {
+      rlGoalEl.classList.remove('goal-reached');
     }
   }
   // Update progress bar
@@ -283,7 +298,7 @@ function setControlsEnabled(enabled) {
     document.getElementById(id).disabled = !enabled;
   });
   document.querySelectorAll('#screen-game .chip-btn').forEach(b => b.disabled = !enabled);
-  document.querySelectorAll('.bet-zone').forEach(z => {
+  document.querySelectorAll('#screen-game .bet-zone').forEach(z => {
     z.classList.toggle('disabled', !enabled);
   });
   if (enabled) updateDealButton();
@@ -350,9 +365,10 @@ function setupEventHandlers() {
     }
   });
 
-  // Bet zones
-  document.querySelectorAll('.bet-zone').forEach(zone => {
+  // Bet zones (baccarat only)
+  document.querySelectorAll('#screen-game .bet-zone').forEach(zone => {
     const betKey = zone.dataset.bet;
+    if (!betKey) return;
     zone.addEventListener('click', () => addBetToZone(betKey));
     zone.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') addBetToZone(betKey); });
   });
@@ -383,11 +399,7 @@ function setupEventHandlers() {
   });
 
   // === Blackjack event handlers ===
-  document.getElementById('bj-btn-deal').addEventListener('click', () => {
-    G.bjBets.main = parseFloat(document.getElementById('bj-bet-main').value) || 0;
-    G.bjBets.pair = parseFloat(document.getElementById('bj-bet-pair').value) || 0;
-    bjStartRound();
-  });
+  document.getElementById('bj-btn-deal').addEventListener('click', () => bjStartRound());
   document.getElementById('bj-btn-clear').addEventListener('click', bjClearBets);
   document.getElementById('bj-btn-repeat').addEventListener('click', bjRepeatBet);
   document.getElementById('bj-btn-back-tables').addEventListener('click', bjBackToTables);
@@ -397,27 +409,39 @@ function setupEventHandlers() {
     G.muted = !G.muted;
     document.getElementById('bj-btn-mute').textContent = G.muted ? '🔇' : '🔊';
     document.getElementById('btn-mute').textContent = G.muted ? '🔇' : '🔊';
+    document.getElementById('rl-btn-mute').textContent = G.muted ? '🔇' : '🔊';
   });
 
-  // Blackjack chip buttons
+  // Blackjack chip buttons — select chip
   document.querySelectorAll('[data-bjchip]').forEach(btn => {
-    btn.addEventListener('click', () => {
-      bjAddChipToMain(parseFloat(btn.dataset.bjchip));
-    });
+    btn.addEventListener('click', () => bjSetChipSelection(parseFloat(btn.dataset.bjchip)));
   });
 
-  // Blackjack bet input changes
-  document.getElementById('bj-bet-main').addEventListener('input', () => {
-    if (G) {
-      G.bjBets.main = parseFloat(document.getElementById('bj-bet-main').value) || 0;
-      bjUpdateDealButton();
-    }
+  // Blackjack bet zones — add selected chip
+  document.querySelectorAll('[data-bjbet]').forEach(zone => {
+    zone.addEventListener('click', () => bjAddBetToZone(zone.dataset.bjbet));
+    zone.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') bjAddBetToZone(zone.dataset.bjbet); });
   });
-  document.getElementById('bj-bet-pair').addEventListener('input', () => {
-    if (G) {
-      G.bjBets.pair = parseFloat(document.getElementById('bj-bet-pair').value) || 0;
-      bjUpdateDealButton();
-    }
+
+  // === Roulette event handlers ===
+  document.getElementById('opt-roulette').addEventListener('click', () => selectRoulette());
+  document.getElementById('opt-roulette').addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') selectRoulette(); });
+  document.getElementById('rl-btn-spin').addEventListener('click', () => rlSpin());
+  document.getElementById('rl-btn-clear').addEventListener('click', rlClearBets);
+  document.getElementById('rl-btn-repeat').addEventListener('click', rlRepeatBets);
+  document.getElementById('rl-btn-back-tables').addEventListener('click', rlBackToTables);
+  document.getElementById('rl-btn-cashout').addEventListener('click', showCashOutModal);
+  document.getElementById('rl-btn-mute').addEventListener('click', () => {
+    if (!G) return;
+    G.muted = !G.muted;
+    document.getElementById('rl-btn-mute').textContent = G.muted ? '🔇' : '🔊';
+    document.getElementById('btn-mute').textContent = G.muted ? '🔇' : '🔊';
+    document.getElementById('bj-btn-mute').textContent = G.muted ? '🔇' : '🔊';
+  });
+
+  // Roulette chip buttons
+  document.querySelectorAll('[data-rlchip]').forEach(btn => {
+    btn.addEventListener('click', () => rlSetChipSelection(parseFloat(btn.dataset.rlchip)));
   });
 
   // Enable repeat when last bet exists

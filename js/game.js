@@ -43,6 +43,10 @@ function freshGameState() {
     bjTable: null,
     bjBets: { main: 0, pair: 0 },
     bjLastBet: null,
+    bjSelectedChip: 5,
+    rlBets: {},
+    rlLastBets: null,
+    rlSelectedChip: 1,
     stats: {
       handsPlayed: 0,
       handsSkipped: 0,
@@ -471,6 +475,8 @@ function goalKeepGoing() {
   G.phase = 'betting';
   if (G.currentTable === 'blackjack') {
     bjEndRound();
+  } else if (G.currentTable === 'roulette') {
+    rlEndRound();
   } else {
     clearBets();
     clearCards();

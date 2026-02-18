@@ -1,12 +1,12 @@
 /* ================================================================
    BACCARAT SURVIVAL — Blackjack Table
-   Rules: 6-deck shoe, dealer stands on 17, hits on 16.
+   Rules: 4-deck shoe, dealer stands on 17, hits on 16.
    Blackjack pays 3:2. Insurance 2:1. Pair side-bet 11:1.
-   Split & double-down available. Min $5, Max $100.
+   Split & double-down available. Min $5, Max $10,000.
    ================================================================ */
 
-const BJ_LIMITS = { min: 5, max: 100 };
-const BJ_PAIR_LIMITS = { min: 1, max: 25 };
+const BJ_LIMITS = { min: 5, max: 10000 };
+const BJ_PAIR_LIMITS = { min: 1, max: 500 };
 
 // ===== Blackjack Hand State =====
 
@@ -22,14 +22,67 @@ function freshBJState() {
   };
 }
 
+function createBJShoe() {
+  const shoe = [];
+  for (let d = 0; d < 4; d++) {
+    for (const s of SUITS) {
+      for (const v of VALUES) {
+        shoe.push({ value: v, suit: s });
+      }
+    }
+  }
+  // Fisher-Yates shuffle
+  for (let i = shoe.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [shoe[i], shoe[j]] = [shoe[j], shoe[i]];
+  }
+  return shoe;
+}
+
 function initBJShoe() {
   if (!G.bjTable) G.bjTable = freshBJState();
   const t = G.bjTable;
-  t.shoe = createShoe(); // reuse baccarat shoe (8 decks)
-  performBurn(t.shoe);
-  t.cutCardThreshold = randomInt(60, 80);
+  t.shoe = createBJShoe(); // 4-deck shoe
+  // Burn first card only
+  if (t.shoe.length > 0) t.shoe.shift();
+  t.cutCardThreshold = randomInt(30, 52);
   t.cutCardReached = false;
   t.needsNewShoe = false;
+  // Simulate a random number of prior hands (0–24)
+  bjSimulatePriorHands(t);
+}
+
+function bjSimulatePriorHands(t) {
+  const count = randomInt(0, 24);
+  for (let i = 0; i < count; i++) {
+    if (t.shoe.length < 10) break;
+    if (t.cutCardReached) break;
+    // Deal a quick simulated hand: 2 player + 2 dealer + possible hits
+    const pCards = [t.shoe.shift(), t.shoe.shift()];
+    const dCards = [t.shoe.shift(), t.shoe.shift()];
+    if (!pCards[0] || !pCards[1] || !dCards[0] || !dCards[1]) break;
+    let pVal = bjHandValue(pCards);
+    let dVal = bjHandValue(dCards);
+    // Skip further draws if either is natural
+    if (pVal < 21 && dVal < 21) {
+      // Simulate basic player hits (hit on < 12)
+      while (pVal < 12 && t.shoe.length > 0) {
+        pCards.push(t.shoe.shift());
+        pVal = bjHandValue(pCards);
+      }
+      // Simulate dealer draws (hit on < 17)
+      if (pVal <= 21) {
+        while (dVal < 17 && t.shoe.length > 0) {
+          dCards.push(t.shoe.shift());
+          dVal = bjHandValue(dCards);
+        }
+      }
+    }
+    t.handsPlayed++;
+    if (t.shoe.length <= t.cutCardThreshold) {
+      t.cutCardReached = true;
+    }
+  }
 }
 
 function bjDealCard() {
@@ -567,7 +620,7 @@ async function bjSettleAll() {
 
     if (pBust) {
       hand.result = 'Lose';
-      totalNet -= 0; // bet already deducted
+      totalNet -= hand.bet; // bet already deducted from balance
     } else if (pBJ && dealerBJ) {
       // Push on both blackjack
       hand.result = 'Push';
@@ -581,7 +634,7 @@ async function bjSettleAll() {
       hand.result = 'Blackjack!';
     } else if (dealerBJ) {
       hand.result = 'Lose';
-      totalNet -= 0;
+      totalNet -= hand.bet;
     } else if (dealerBust) {
       G.balance += hand.bet * 2;
       totalNet += hand.bet;
@@ -594,8 +647,8 @@ async function bjSettleAll() {
       G.balance += hand.bet; // push — return bet
       hand.result = 'Push';
     } else {
-      hand.result = 'Lose';
-      totalNet -= 0;
+      hand.result = 'Dealer Wins';
+      totalNet -= hand.bet;
     }
   }
 
@@ -644,7 +697,7 @@ async function bjSettleAll() {
   }
 
   // Check game over
-  const minBet = BJ_LIMITS.min;
+  const minBet = getMinimumBet();
   if (G.balance < minBet) {
     await delay(1500);
     if (G.balance <= 0) G.balance = 0;
