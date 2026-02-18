@@ -23,19 +23,48 @@
   </div>
 </div>
 
+<!-- ===== STORY INTRO SCREEN ===== -->
+<div class="screen" id="screen-story">
+  <div class="story-container">
+    <div class="story-icon">🏢</div>
+    <h2 class="story-title">DESPERATE TIMES...</h2>
+    <div class="story-text">
+      <p>Your company is facing bankruptcy, with a <span class="story-highlight">$24,000 fuel bill</span> due in <span class="story-highlight">2 days</span>.</p>
+      <p>You take your last <span class="story-highlight">$5,000</span> and head to the casino to save your company.</p>
+    </div>
+    <div class="story-goal">
+      <span class="story-goal-label">YOUR GOAL</span>
+      <span class="story-goal-amount">$24,000</span>
+    </div>
+    <button class="menu-btn primary" id="btn-story-continue">Enter the Casino</button>
+  </div>
+</div>
+
 <!-- ===== TABLE SELECT SCREEN ===== -->
 <div class="screen" id="screen-table-select">
   <h2 class="table-select-title">Choose Your Table</h2>
   <div class="table-options">
-    <div class="table-option" id="opt-commission" tabindex="0" role="button" aria-label="Commission Table">
-      <h3>Commission Table</h3>
+    <div class="table-option" id="opt-commission" tabindex="0" role="button" aria-label="Commission Baccarat">
+      <h3>Commission Baccarat</h3>
       <p>Classic baccarat rules. Banker wins pay <span class="highlight">1:1 minus 5% commission</span>.</p>
       <p style="margin-top:8px">Min bet: <span class="highlight">$50</span> (Player/Banker)</p>
     </div>
-    <div class="table-option" id="opt-non-commission" tabindex="0" role="button" aria-label="Non-Commission Table">
-      <h3>Non-Commission Table</h3>
+    <div class="table-option" id="opt-non-commission" tabindex="0" role="button" aria-label="Non-Commission Baccarat">
+      <h3>Non-Commission Baccarat</h3>
       <p>No commission on Banker wins, <span class="highlight">except</span> Banker winning with a total of <span class="highlight">6 pays 0.5:1</span> (half).</p>
       <p style="margin-top:8px">Min bet: <span class="highlight">$25</span> (Player/Banker)</p>
+    </div>
+    <div class="table-option blackjack-option" id="opt-blackjack" tabindex="0" role="button" aria-label="Blackjack Table">
+      <h3>♠ Blackjack Table</h3>
+      <p>Blackjack pays <span class="highlight">3:2</span>. Insurance available. Split &amp; Double Down.</p>
+      <p style="margin-top:4px">Pair side bet pays <span class="highlight">11:1</span>. Dealer stands on 17+.</p>
+      <p style="margin-top:8px">Min bet: <span class="highlight">$5</span> &bull; Max bet: <span class="highlight">$100</span></p>
+    </div>
+    <div class="table-option roulette-option" id="opt-roulette" tabindex="0" role="button" aria-label="Roulette Table">
+      <h3>♦ Roulette Table</h3>
+      <p>American roulette with <span class="highlight">0 &amp; 00</span>. Numbers pay <span class="highlight">35:1</span>.</p>
+      <p style="margin-top:4px">All inside bets: straight, split, street, corner, six-line.</p>
+      <p style="margin-top:8px">Min bet: <span class="highlight">$1</span> &bull; Max bet: <span class="highlight">$250</span></p>
     </div>
   </div>
   <button class="menu-btn secondary" id="btn-back-menu" style="margin-top:10px">Back to Menu</button>
@@ -45,7 +74,8 @@
 <div class="screen" id="screen-game">
   <div id="top-bar">
     <div class="top-bar-left">
-      <span class="balance-display" id="balance-display" aria-live="polite">$200.00</span>
+      <span class="balance-display" id="balance-display" aria-live="polite">$5,000.00</span>
+      <span class="goal-display" id="goal-display">GOAL: <span id="goal-amount">$24,000</span></span>
       <span class="table-label" id="table-label">Commission</span>
     </div>
     <div class="top-bar-right">
@@ -57,6 +87,16 @@
   </div>
 
   <div id="table-area">
+    <!-- DEALER AREA -->
+    <div id="dealer-area">
+      <div class="dealer-figure">
+        <div class="dealer-avatar">🎩</div>
+        <div class="dealer-body"></div>
+      </div>
+      <div class="dealer-label">DEALER</div>
+    </div>
+    <div id="table-rail-top"></div>
+
     <!-- CARD AREA -->
     <div id="card-area">
       <div class="hand-area">
@@ -126,14 +166,15 @@
     <!-- CONTROLS -->
     <div id="controls">
       <div class="chip-row">
-        <button class="chip-btn c5" data-chip="5" aria-label="$5 chip">$5</button>
-        <button class="chip-btn c25 selected" data-chip="25" aria-label="$25 chip">$25</button>
+        <button class="chip-btn c2-5" data-chip="2.5" aria-label="$2.50 chip">$2.50</button>
+        <button class="chip-btn c5 selected" data-chip="5" aria-label="$5 chip">$5</button>
+        <button class="chip-btn c25" data-chip="25" aria-label="$25 chip">$25</button>
         <button class="chip-btn c100" data-chip="100" aria-label="$100 chip">$100</button>
         <button class="chip-btn c500" data-chip="500" aria-label="$500 chip">$500</button>
       </div>
       <div class="custom-bet-row">
         <span class="custom-bet-label">Custom $</span>
-        <input type="number" class="custom-bet-input" id="custom-bet-input" min="1" step="1" placeholder="Amount" aria-label="Custom bet amount">
+        <input type="number" class="custom-bet-input" id="custom-bet-input" min="0.5" step="0.5" placeholder="Amount" aria-label="Custom bet amount">
         <button class="action-btn clear" id="btn-custom-set" style="padding:8px 12px;font-size:.8rem">Set</button>
       </div>
       <div class="action-row">
@@ -163,6 +204,143 @@
     </div>
   </div>
   <div id="scoreboard-toggle">▲ Scoreboard</div>
+</div>
+
+<!-- ===== BLACKJACK SCREEN ===== -->
+<div class="screen" id="screen-blackjack">
+  <div id="bj-top-bar">
+    <div class="top-bar-left">
+      <span class="balance-display" id="bj-balance-display" aria-live="polite">$5,000.00</span>
+      <span class="goal-display" id="bj-goal-display">GOAL: <span id="bj-goal-amount">$24,000</span></span>
+      <span class="table-label bj-table-label">♠ Blackjack</span>
+    </div>
+    <div class="top-bar-right">
+      <button class="top-btn switch-table" id="bj-btn-back-tables" aria-label="Back to Tables">Switch Table</button>
+      <button class="top-btn cashout" id="bj-btn-cashout" aria-label="Cash Out">Cash Out</button>
+      <button class="top-btn mute" id="bj-btn-mute" aria-label="Toggle Sound">🔊</button>
+    </div>
+  </div>
+
+  <div id="bj-table-area">
+    <!-- DEALER AREA -->
+    <div id="bj-dealer-area">
+      <div class="dealer-figure">
+        <div class="dealer-avatar">🎩</div>
+        <div class="dealer-body"></div>
+      </div>
+      <div class="dealer-label">DEALER</div>
+    </div>
+    <div class="table-rail"></div>
+
+    <!-- CARD AREA -->
+    <div id="bj-card-area">
+      <div class="bj-card-section">
+        <div class="hand-label banker-label">DEALER</div>
+        <div id="bj-dealer-cards" class="bj-cards-row"></div>
+        <div id="bj-dealer-total" class="hand-total"></div>
+      </div>
+      <div class="bj-card-section">
+        <div class="hand-label player-label">PLAYER</div>
+        <div id="bj-player-hands" class="bj-player-hands"></div>
+      </div>
+    </div>
+
+    <!-- RESULT -->
+    <div id="bj-result-display">
+      <div id="bj-result-text" class="bj-result-text"></div>
+      <div id="bj-pair-status" class="bj-pair-status"></div>
+      <div id="bj-insurance-status" class="bj-insurance-status"></div>
+    </div>
+
+    <!-- GAME ACTIONS -->
+    <div id="bj-actions" class="bj-actions" style="display:none"></div>
+
+    <!-- BETTING AREA -->
+    <div id="bj-betting-area">
+      <div class="bet-row">
+        <div class="bet-zone" id="bj-zone-main" data-bjbet="main" tabindex="0" role="button" aria-label="Main Bet">
+          <div class="bet-zone-name player-color">MAIN BET</div>
+          <div class="bet-zone-payout">Win 1:1 · BJ 3:2</div>
+          <div class="bet-zone-limits">$5–$100</div>
+          <div class="bet-zone-amount" id="bj-amt-main"></div>
+        </div>
+        <div class="bet-zone" id="bj-zone-pair" data-bjbet="pair" tabindex="0" role="button" aria-label="Pair Bet">
+          <div class="bet-zone-name tie-color">PAIR</div>
+          <div class="bet-zone-payout">Pays 11:1</div>
+          <div class="bet-zone-limits">$1–$25</div>
+          <div class="bet-zone-amount" id="bj-amt-pair"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- CONTROLS -->
+    <div id="bj-controls">
+      <div class="chip-row" id="bj-chip-row">
+        <button class="chip-btn c1" data-bjchip="1" aria-label="$1 chip">$1</button>
+        <button class="chip-btn c5 selected" data-bjchip="5" aria-label="$5 chip">$5</button>
+        <button class="chip-btn c25" data-bjchip="25" aria-label="$25 chip">$25</button>
+        <button class="chip-btn c100" data-bjchip="100" aria-label="$100 chip">$100</button>
+      </div>
+      <div class="action-row">
+        <button class="action-btn clear" id="bj-btn-clear" aria-label="Clear bets">Clear Bets</button>
+        <button class="action-btn repeat" id="bj-btn-repeat" aria-label="Repeat last bet" disabled>Repeat Last</button>
+        <button class="action-btn deal" id="bj-btn-deal" aria-label="Deal cards" disabled>DEAL</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ===== ROULETTE SCREEN ===== -->
+<div class="screen" id="screen-roulette">
+  <div id="rl-top-bar">
+    <div class="top-bar-left">
+      <span class="balance-display" id="rl-balance-display" aria-live="polite">$5,000.00</span>
+      <span class="goal-display" id="rl-goal-display">GOAL: <span id="rl-goal-amount">$24,000</span></span>
+      <span class="table-label rl-table-label">♦ Roulette</span>
+    </div>
+    <div class="top-bar-right">
+      <button class="top-btn switch-table" id="rl-btn-back-tables" aria-label="Back to Tables">Switch Table</button>
+      <button class="top-btn cashout" id="rl-btn-cashout" aria-label="Cash Out">Cash Out</button>
+      <button class="top-btn mute" id="rl-btn-mute" aria-label="Toggle Sound">🔊</button>
+    </div>
+  </div>
+
+  <div id="rl-table-area">
+    <div id="rl-dealer-area">
+      <div class="dealer-figure">
+        <div class="dealer-avatar">🎩</div>
+        <div class="dealer-body"></div>
+      </div>
+      <div class="dealer-label">DEALER</div>
+    </div>
+    <div class="table-rail"></div>
+
+    <!-- SPIN RESULT -->
+    <div id="rl-result" class="rl-result">
+      <div class="rl-result-label">LAST SPIN</div>
+      <div id="rl-result-num" class="rl-result-num">—</div>
+      <div id="rl-result-payout" class="rl-result-payout"></div>
+    </div>
+
+    <!-- BOARD (populated by JS) -->
+    <div id="rl-board"></div>
+
+    <!-- CONTROLS -->
+    <div id="rl-controls">
+      <div class="chip-row" id="rl-chip-row">
+        <button class="chip-btn c1 selected" data-rlchip="1" aria-label="$1 chip">$1</button>
+        <button class="chip-btn c5" data-rlchip="5" aria-label="$5 chip">$5</button>
+        <button class="chip-btn c25" data-rlchip="25" aria-label="$25 chip">$25</button>
+        <button class="chip-btn c100" data-rlchip="100" aria-label="$100 chip">$100</button>
+        <button class="chip-btn c250" data-rlchip="250" aria-label="$250 chip">$250</button>
+      </div>
+      <div class="action-row">
+        <button class="action-btn clear" id="rl-btn-clear" aria-label="Clear bets">Clear Bets</button>
+        <button class="action-btn repeat" id="rl-btn-repeat" aria-label="Repeat last bet" disabled>Repeat Last</button>
+        <button class="action-btn deal" id="rl-btn-spin" aria-label="Spin wheel" disabled>SPIN</button>
+      </div>
+    </div>
+  </div>
 </div>
 
 <!-- ===== GAME OVER SCREEN ===== -->
@@ -222,6 +400,19 @@
   </div>
 </div>
 
+<!-- ===== GOAL REACHED MODAL ===== -->
+<div class="modal-overlay" id="modal-goal-reached">
+  <div class="modal-box goal-box">
+    <div class="goal-trophy">🏆</div>
+    <h3>CONGRATULATIONS!</h3>
+    <p id="goal-reached-message"></p>
+    <div class="modal-buttons">
+      <button class="modal-btn confirm" id="btn-goal-cashout">💰 Cash Out & Win</button>
+      <button class="modal-btn cancel" id="btn-goal-keep-going">🎰 Keep Going</button>
+    </div>
+  </div>
+</div>
+
 <!-- ===== TOAST ===== -->
 <div id="toast"></div>
 
@@ -229,6 +420,8 @@
 <script src="js/game.js"></script>
 <script src="js/audio.js"></script>
 <script src="js/cards.js"></script>
+<script src="js/blackjack.js"></script>
+<script src="js/roulette.js"></script>
 <script src="js/scoreboard.js"></script>
 <script src="js/firebase.js"></script>
 <script src="js/ui.js"></script>

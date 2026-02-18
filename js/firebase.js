@@ -40,14 +40,29 @@ async function submitScore() {
       peakBalance: Math.round(G.stats.peakBalance * 100) / 100,
       timestamp: Date.now()
     };
-    await firebaseDB.ref('baccarat_scores').push(entry);
+
+    // Add timeout to prevent hanging forever on permission errors
+    const pushPromise = firebaseDB.ref('baccarat_scores').push(entry);
+    const timeoutPromise = new Promise((_, reject) =>
+      setTimeout(() => reject(new Error('timeout')), 8000)
+    );
+    await Promise.race([pushPromise, timeoutPromise]);
+
     document.getElementById('submit-status').textContent = 'Score submitted!';
 
     // Refresh leaderboard
     await renderGameOverLeaderboard(name);
   } catch (e) {
     console.error('Submit error:', e);
-    document.getElementById('submit-status').textContent = 'Error submitting score. Please try again.';
+    let msg = 'Error submitting score. ';
+    if (e.message === 'timeout') {
+      msg += 'Request timed out — check your internet connection.';
+    } else if (e.code === 'PERMISSION_DENIED' || (e.message && e.message.includes('Permission denied'))) {
+      msg += 'Database permission denied — check Firebase Realtime Database rules.';
+    } else {
+      msg += 'Please try again.';
+    }
+    document.getElementById('submit-status').textContent = msg;
     btn.disabled = false;
   }
 }
@@ -57,10 +72,14 @@ async function submitScore() {
 async function getTopScores() {
   if (!firebaseDB) return [];
   try {
-    const snap = await firebaseDB.ref('baccarat_scores')
+    const fetchPromise = firebaseDB.ref('baccarat_scores')
       .orderByChild('score')
       .limitToLast(10)
       .once('value');
+    const timeoutPromise = new Promise((_, reject) =>
+      setTimeout(() => reject(new Error('timeout')), 8000)
+    );
+    const snap = await Promise.race([fetchPromise, timeoutPromise]);
     const scores = [];
     snap.forEach(child => {
       scores.push({ key: child.key, ...child.val() });

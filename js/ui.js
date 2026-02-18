@@ -13,11 +13,14 @@ function showScreen(id) {
 
 function updateBalanceDisplay(val) {
   document.getElementById('balance-display').textContent = '$' + val.toFixed(2);
+  const bjBal = document.getElementById('bj-balance-display');
+  if (bjBal) bjBal.textContent = '$' + val.toFixed(2);
 }
 
 function updateTopBar() {
   if (!G) return;
   updateBalanceDisplay(G.balance);
+  updateGoalDisplay();
   const table = getCurrentTable();
   if (table) {
     document.getElementById('hand-info').textContent =
@@ -93,7 +96,7 @@ function clearBets() {
 function setChipSelection(val) {
   G.selectedChip = val;
   document.querySelectorAll('.chip-btn').forEach(b => {
-    b.classList.toggle('selected', parseInt(b.dataset.chip) === val);
+    b.classList.toggle('selected', parseFloat(b.dataset.chip) === val);
   });
 }
 
@@ -112,7 +115,7 @@ function addBetToZone(betKey) {
   // Check total doesn't exceed balance
   const otherBets = BET_KEYS.reduce((s, k) => s + (k === betKey ? 0 : G.currentBets[k]), 0);
   if (otherBets + newAmt > G.balance) {
-    newAmt = Math.floor(G.balance - otherBets);
+    newAmt = Math.round((G.balance - otherBets) * 100) / 100;
   }
   if (newAmt < 0) newAmt = 0;
 
@@ -204,6 +207,49 @@ function showTotal(side, total, isNatural) {
 function delay(ms) { return new Promise(r => setTimeout(r, ms)); }
 function getCurrentTable() { return G ? G.tables[G.currentTable] : null; }
 
+function getMinimumBet() {
+  let minBet = Infinity;
+  for (const tableKey of ['commission', 'nonCommission']) {
+    const limits = LIMITS[tableKey];
+    for (const key of BET_KEYS) {
+      minBet = Math.min(minBet, limits[key].min);
+    }
+  }
+  // Blackjack table min is $5
+  minBet = Math.min(minBet, BJ_LIMITS.min);
+  return minBet;
+}
+
+function updateGoalDisplay() {
+  if (!G) return;
+  // Baccarat goal display
+  const goalEl = document.getElementById('goal-display');
+  const amtEl = document.getElementById('goal-amount');
+  if (goalEl && amtEl) {
+    amtEl.textContent = '$' + GOAL_AMOUNT.toLocaleString();
+    if (G.balance >= GOAL_AMOUNT) {
+      goalEl.classList.add('goal-reached');
+    } else {
+      goalEl.classList.remove('goal-reached');
+    }
+  }
+  // Blackjack goal display
+  const bjGoalEl = document.getElementById('bj-goal-display');
+  const bjAmtEl = document.getElementById('bj-goal-amount');
+  if (bjGoalEl && bjAmtEl) {
+    bjAmtEl.textContent = '$' + GOAL_AMOUNT.toLocaleString();
+    if (G.balance >= GOAL_AMOUNT) {
+      bjGoalEl.classList.add('goal-reached');
+    } else {
+      bjGoalEl.classList.remove('goal-reached');
+    }
+  }
+  // Update progress bar
+  const pct = Math.min((G.balance / GOAL_AMOUNT) * 100, 100);
+  const bar = document.getElementById('goal-progress-bar');
+  if (bar) bar.style.width = pct + '%';
+}
+
 // ===== Toast =====
 
 function showToast(msg, dur) {
@@ -236,7 +282,7 @@ function setControlsEnabled(enabled) {
   controls.forEach(id => {
     document.getElementById(id).disabled = !enabled;
   });
-  document.querySelectorAll('.chip-btn').forEach(b => b.disabled = !enabled);
+  document.querySelectorAll('#screen-game .chip-btn').forEach(b => b.disabled = !enabled);
   document.querySelectorAll('.bet-zone').forEach(z => {
     z.classList.toggle('disabled', !enabled);
   });
@@ -251,11 +297,16 @@ function setupEventHandlers() {
   document.getElementById('btn-highscores').addEventListener('click', showHighScores);
   document.getElementById('btn-credits').addEventListener('click', () => showScreen('screen-credits'));
 
+  // Story screen
+  document.getElementById('btn-story-continue').addEventListener('click', skipStoryToTable);
+
   // Table select
   document.getElementById('opt-commission').addEventListener('click', () => selectTable('commission'));
   document.getElementById('opt-non-commission').addEventListener('click', () => selectTable('nonCommission'));
   document.getElementById('opt-commission').addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') selectTable('commission'); });
   document.getElementById('opt-non-commission').addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') selectTable('nonCommission'); });
+  document.getElementById('opt-blackjack').addEventListener('click', () => selectBlackjack());
+  document.getElementById('opt-blackjack').addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') selectBlackjack(); });
 
   // Back buttons
   document.getElementById('btn-back-menu').addEventListener('click', () => showScreen('screen-menu'));
@@ -276,21 +327,25 @@ function setupEventHandlers() {
   document.getElementById('btn-cashout-cancel').addEventListener('click', hideCashOutModal);
   document.getElementById('btn-cashout-confirm').addEventListener('click', confirmCashOut);
 
+  // Goal reached modal
+  document.getElementById('btn-goal-keep-going').addEventListener('click', goalKeepGoing);
+  document.getElementById('btn-goal-cashout').addEventListener('click', goalCashOut);
+
   // Chips
-  document.querySelectorAll('.chip-btn').forEach(btn => {
+  document.querySelectorAll('#screen-game .chip-btn').forEach(btn => {
     btn.addEventListener('click', () => {
-      setChipSelection(parseInt(btn.dataset.chip));
+      setChipSelection(parseFloat(btn.dataset.chip));
     });
   });
 
   // Custom bet
   document.getElementById('btn-custom-set').addEventListener('click', () => {
-    const val = parseInt(document.getElementById('custom-bet-input').value);
+    const val = parseFloat(document.getElementById('custom-bet-input').value);
     if (val > 0) setChipSelection(val);
   });
   document.getElementById('custom-bet-input').addEventListener('keydown', e => {
     if (e.key === 'Enter') {
-      const val = parseInt(document.getElementById('custom-bet-input').value);
+      const val = parseFloat(document.getElementById('custom-bet-input').value);
       if (val > 0) setChipSelection(val);
     }
   });
@@ -326,6 +381,47 @@ function setupEventHandlers() {
       hideCashOutModal();
     }
   });
+
+  // === Blackjack event handlers ===
+  document.getElementById('bj-btn-deal').addEventListener('click', () => {
+    G.bjBets.main = parseFloat(document.getElementById('bj-bet-main').value) || 0;
+    G.bjBets.pair = parseFloat(document.getElementById('bj-bet-pair').value) || 0;
+    bjStartRound();
+  });
+  document.getElementById('bj-btn-clear').addEventListener('click', bjClearBets);
+  document.getElementById('bj-btn-repeat').addEventListener('click', bjRepeatBet);
+  document.getElementById('bj-btn-back-tables').addEventListener('click', bjBackToTables);
+  document.getElementById('bj-btn-cashout').addEventListener('click', showCashOutModal);
+  document.getElementById('bj-btn-mute').addEventListener('click', () => {
+    if (!G) return;
+    G.muted = !G.muted;
+    document.getElementById('bj-btn-mute').textContent = G.muted ? '🔇' : '🔊';
+    document.getElementById('btn-mute').textContent = G.muted ? '🔇' : '🔊';
+  });
+
+  // Blackjack chip buttons
+  document.querySelectorAll('[data-bjchip]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      bjAddChipToMain(parseFloat(btn.dataset.bjchip));
+    });
+  });
+
+  // Blackjack bet input changes
+  document.getElementById('bj-bet-main').addEventListener('input', () => {
+    if (G) {
+      G.bjBets.main = parseFloat(document.getElementById('bj-bet-main').value) || 0;
+      bjUpdateDealButton();
+    }
+  });
+  document.getElementById('bj-bet-pair').addEventListener('input', () => {
+    if (G) {
+      G.bjBets.pair = parseFloat(document.getElementById('bj-bet-pair').value) || 0;
+      bjUpdateDealButton();
+    }
+  });
+
+  // Enable repeat when last bet exists
+  document.getElementById('bj-btn-repeat').disabled = true;
 }
 
 // ===== Initialize =====

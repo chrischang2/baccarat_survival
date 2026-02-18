@@ -24,24 +24,30 @@ const LIMITS = {
 const BET_KEYS = ['player', 'banker', 'tie', 'playerPair', 'bankerPair'];
 const ZONE_MAP = { player: 'player', banker: 'banker', tie: 'tie', playerPair: 'ppair', bankerPair: 'bpair' };
 
+const STARTING_BALANCE = 5000;
+const GOAL_AMOUNT = 24000;
+
 // ===== Game State =====
 
 let G = null; // Main game state, initialized on start
 
 function freshGameState() {
   return {
-    balance: 200,
-    balanceHistory: [200],
+    balance: STARTING_BALANCE,
+    balanceHistory: [STARTING_BALANCE],
     currentTable: null,
     tables: {
       commission:    createTableState(),
       nonCommission: createTableState()
     },
+    bjTable: null,
+    bjBets: { main: 0, pair: 0 },
+    bjLastBet: null,
     stats: {
       handsPlayed: 0,
       handsSkipped: 0,
       shoesPlayed: 0,
-      peakBalance: 200,
+      peakBalance: STARTING_BALANCE,
       playerWins: 0,
       bankerWins: 0,
       ties: 0,
@@ -51,10 +57,11 @@ function freshGameState() {
     },
     lastBet: null,
     currentBets: { player: 0, banker: 0, tie: 0, playerPair: 0, bankerPair: 0 },
-    selectedChip: 25,
+    selectedChip: 5,
     phase: 'idle', // idle, betting, dealing, result
     muted: false,
     gameOver: false,
+    goalReached: false,
     balanceChartInstance: null
   };
 }
@@ -239,6 +246,9 @@ async function dealHand(isSkip) {
     // Animate balance
     animateBalance(oldBal, G.balance);
 
+    // Update goal display
+    updateGoalDisplay();
+
     // Record stats
     G.balanceHistory.push(G.balance);
     G.stats.handsPlayed++;
@@ -263,14 +273,26 @@ async function dealHand(isSkip) {
     showToast('Cut card reached — new shoe next hand');
   }
 
-  // Check game over
-  if (G.balance <= 0 && !isSkip && totalBet > 0) {
-    G.balance = 0;
-    updateBalanceDisplay(0);
+  // Check game over — busted or balance too low for any bet
+  const minBet = getMinimumBet();
+  if (G.balance < minBet && !isSkip) {
+    if (G.balance <= 0) G.balance = 0;
+    updateBalanceDisplay(G.balance);
     playSound('bust');
+    if (G.balance > 0) {
+      showToast('Balance too low to place any bet');
+    }
     await delay(1500);
     showGameOverScreen(true);
     return;
+  }
+
+  // Check if goal reached
+  if (!G.goalReached && G.balance >= GOAL_AMOUNT) {
+    G.goalReached = true;
+    await delay(800);
+    showGoalReachedModal();
+    return; // Wait for player to choose keep going or cash out
   }
 
   await delay(1800);
@@ -325,12 +347,16 @@ function highlightBetZones(result, isCommission) {
   // Player zone
   if (bets.player > 0) {
     const zone = document.getElementById('zone-player');
-    zone.classList.add(result.winner === 'P' ? 'win-highlight' : result.winner === 'B' ? 'lose-highlight' : '');
+    if (result.winner === 'P') zone.classList.add('win-highlight');
+    else if (result.winner === 'B') zone.classList.add('lose-highlight');
+    // Tie = push — no highlight
   }
   // Banker zone
   if (bets.banker > 0) {
     const zone = document.getElementById('zone-banker');
-    zone.classList.add(result.winner === 'B' ? 'win-highlight' : result.winner === 'P' ? 'lose-highlight' : '');
+    if (result.winner === 'B') zone.classList.add('win-highlight');
+    else if (result.winner === 'P') zone.classList.add('lose-highlight');
+    // Tie = push — no highlight
   }
   // Tie zone
   if (bets.tie > 0) {
@@ -353,6 +379,10 @@ function highlightBetZones(result, isCommission) {
 
 function startNewGame() {
   G = freshGameState();
+  showScreen('screen-story');
+}
+
+function skipStoryToTable() {
   showScreen('screen-table-select');
 }
 
@@ -378,6 +408,7 @@ function selectTable(tableKey) {
   clearBets();
   clearCards();
   updateTopBar();
+  updateGoalDisplay();
   updateBetLimits();
   renderScoreboard(getCurrentTable());
   setControlsEnabled(true);
@@ -404,6 +435,8 @@ function switchTable() {
 // ===== Cash Out =====
 
 function showCashOutModal() {
+  if (G.phase === 'dealing') return;
+  if (BJ && BJ.phase !== 'settle' && BJ.phase !== 'dealing') return; // block during active BJ hand
   document.getElementById('cashout-message').textContent =
     `Cash out with $${G.balance.toFixed(2)}? This will end your game.`;
   document.getElementById('modal-cashout').classList.add('active');
@@ -419,6 +452,40 @@ function confirmCashOut() {
   setTimeout(() => showGameOverScreen(false), 500);
 }
 
+// ===== Goal Reached =====
+
+function showGoalReachedModal() {
+  const msg = document.getElementById('goal-reached-message');
+  msg.textContent = `You've reached $${G.balance.toFixed(2)}! The fuel bill is covered — your company is saved!`;
+  document.getElementById('modal-goal-reached').classList.add('active');
+  playSound('cashout');
+}
+
+function hideGoalReachedModal() {
+  document.getElementById('modal-goal-reached').classList.remove('active');
+}
+
+function goalKeepGoing() {
+  hideGoalReachedModal();
+  // Resume betting — handle both baccarat and blackjack
+  G.phase = 'betting';
+  if (G.currentTable === 'blackjack') {
+    bjEndRound();
+  } else {
+    clearBets();
+    clearCards();
+    setControlsEnabled(true);
+    updateRepeatButton();
+    updateDealButton();
+  }
+}
+
+function goalCashOut() {
+  hideGoalReachedModal();
+  playSound('cashout');
+  setTimeout(() => showGameOverScreen(false), 500);
+}
+
 // ===== Game Over =====
 
 function showGameOverScreen(busted) {
@@ -429,10 +496,13 @@ function showGameOverScreen(busted) {
   const subtitle = document.getElementById('gameover-subtitle');
   if (busted) {
     title.textContent = 'Game Over — Busted!';
-    subtitle.textContent = 'Your balance reached $0.';
+    subtitle.textContent = 'Your company couldn\'t be saved. The fuel bill went unpaid.';
+  } else if (G.balance >= GOAL_AMOUNT) {
+    title.textContent = `Company Saved! $${G.balance.toFixed(2)}`;
+    subtitle.textContent = 'You paid the $24,000 fuel bill and saved your company!';
   } else {
     title.textContent = `Cashed Out: $${G.balance.toFixed(2)}`;
-    subtitle.textContent = 'Well played!';
+    subtitle.textContent = G.balance >= STARTING_BALANCE ? 'You walked away, but the bill is still due...' : 'Not enough to cover the fuel bill...';
   }
 
   showScreen('screen-game-over');
@@ -496,19 +566,32 @@ function renderBalanceChart() {
       }
     },
     plugins: [{
-      id: 'startLine',
+      id: 'goalLines',
       beforeDraw(chart) {
         const yScale = chart.scales.y;
-        const yPixel = yScale.getPixelForValue(200);
         const ctx2 = chart.ctx;
+        // Starting balance line
+        const yStart = yScale.getPixelForValue(STARTING_BALANCE);
         ctx2.save();
         ctx2.setLineDash([6, 4]);
         ctx2.strokeStyle = 'rgba(255,255,255,0.3)';
         ctx2.lineWidth = 1;
         ctx2.beginPath();
-        ctx2.moveTo(chart.chartArea.left, yPixel);
-        ctx2.lineTo(chart.chartArea.right, yPixel);
+        ctx2.moveTo(chart.chartArea.left, yStart);
+        ctx2.lineTo(chart.chartArea.right, yStart);
         ctx2.stroke();
+        // Goal line
+        const yGoal = yScale.getPixelForValue(GOAL_AMOUNT);
+        ctx2.strokeStyle = 'rgba(46, 204, 113, 0.5)';
+        ctx2.lineWidth = 2;
+        ctx2.beginPath();
+        ctx2.moveTo(chart.chartArea.left, yGoal);
+        ctx2.lineTo(chart.chartArea.right, yGoal);
+        ctx2.stroke();
+        // Label
+        ctx2.fillStyle = 'rgba(46, 204, 113, 0.7)';
+        ctx2.font = '11px sans-serif';
+        ctx2.fillText('$24K GOAL', chart.chartArea.left + 4, yGoal - 4);
         ctx2.restore();
       }
     }]
